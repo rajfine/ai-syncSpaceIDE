@@ -2,7 +2,7 @@ import { k8sApi } from "./config.js";
 import { v4 as uuidv4 } from "uuid";
 
 export const createPod = async (sandboxId) => {
-  const podName = `pod-${sandboxId}`;
+  const podName = `sandbox-pod-${sandboxId}`;
   const namespace = "dev-namespaces";
 
   const podMenifest = {
@@ -16,6 +16,26 @@ export const createPod = async (sandboxId) => {
       }
     },
     spec: {
+      volumes:[
+        {
+          name:"workspace-volume",
+          emptyDir: {}
+        }
+      ],
+      initContainers:[
+        {
+          name: "init-container",
+          image : "template",
+          imagePullPolicy: "IfNotPresent",
+          command : ['sh','-c','cp -r /workspace/. /seed/' ],
+          volumeMounts:[
+            {
+              name: "workspace-volume",
+              mountPath: "/seed"
+            }
+          ]
+        }
+      ],
       containers: [
         { 
           name: "sandbox-container",
@@ -26,7 +46,25 @@ export const createPod = async (sandboxId) => {
             limits: { cpu: "500m", memory: "1Gi" },
             requests: {cpu: "250m", memory: "500Mi"}
           },
+          volumeMounts: [{
+            name: "workspace-volume",
+            mountPath: "/workspace"
+          }]
         },
+        {
+          name: "agent-container",
+          image: "agent",
+          imagePullPolicy: "IfNotPresent",
+          ports: [{containerPort: 3000, name: "http"}],
+          resources: {
+            limits: {cpu: "500m", memory: "1Gi"},
+            requests: {cpu: "250m", memory: "500Mi"}
+          },
+          volumeMounts: [{
+            name: "workspace-volume",
+            mountPath: "/workspace"
+          }]
+        }
       ],
     },
   };
