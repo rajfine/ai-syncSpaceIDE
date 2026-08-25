@@ -2,13 +2,27 @@ import express from 'express'
 import morgan from 'morgan'
 import fs from 'fs'
 import path from 'path'
+import { Server } from "socket.io";
+import http from "http";
+import pty from "node-pty";
+import os from 'os'
 
 const WORKING_DIR = "/workspace"
 const app = express();
+const httpServer = http.createServer();
 
 app.use(express.json())
 app.use(morgan("dev"))
 app.use(express.urlencoded({ extended: true,}))
+
+
+const io = new Server(httpServer, {
+  cors: {
+    origin: "*",
+    methods: ["GET","POST","PATCH"]
+  },
+});
+
 
 app.get("/",(req,res)=>{
   res.status(200).json({
@@ -16,6 +30,44 @@ app.get("/",(req,res)=>{
     status: "success"
   })
 })
+
+
+
+io.on("connection", (socket) => {
+  console.log("client connected"+socket.id);
+  
+  const shell = process.env.SHELL || "bash"
+
+  const ptyProcess = pty.spawn(shell, [], {
+    name: "xterm-color",
+    cols: 80,
+    rows: 30,
+    cwd: "/workspace",
+    env: process.env,
+  });
+
+    // terminal → browser
+    ptyProcess.onData((data) => {
+      io.emit("terminal-output", data);
+    });
+
+    // pty process exited
+    ptyProcess.onExit(({ exitCode, signal }) => {
+      console.log("PTY exited:", exitCode, signal);
+      io.emit("terminal:exit", { exitCode, signal });
+    });
+    
+    // 1) terminal:write → p  ty
+    socket.on("terminal-input",(data)=>{
+      console.log("input from the ui: ",data)
+      ptyProcess.write(data)
+    })
+
+  socket.on("disconnect", () => {
+    console.log("client disconnected"+socket.id);
+    // ptyProcess.kill();
+  });
+});
 
 
 /**
@@ -118,7 +170,8 @@ app.patch("/update-files",async (req,res)=>{
 
       const filePath = path.join(WORKING_DIR, file)
       try {
-        await fs.promises.writeFile(filePath,content,"utf-8")
+        await fs.promises.mkdir(path.dirname(filePath), { recursive: true })
+        await fs.promises.writeFile(filePath, content, "utf-8")
         return {
           [filePath]: "file updates successfully"
         }
@@ -180,4 +233,4 @@ app.post("/create-files",async (req,res)=>{
   })
 })
 
-export default app;
+export default httpServer;

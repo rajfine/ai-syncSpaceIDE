@@ -25,7 +25,14 @@ function getProxy(sandboxId){
     proxies[sandboxId] = createProxyMiddleware({
       target,
       changeOrigin: true,
-      ws: true
+      ws: true,
+      on: {
+        error: (err, req, res) => {
+        // silently handle proxy errors instead of accumulating listeners
+        if (res && res.writeHead) res.writeHead(502)
+        if (res && res.end) res.end('Bad Gateway')
+        }
+    }
     })
   }
   return proxies[sandboxId]
@@ -37,7 +44,14 @@ function getAgentProxy(sandboxId){
     agentProxies[sandboxId] = createProxyMiddleware({
       target,
       changeOrigin: true,
-      ws: true
+      ws: true,
+      on: {
+        error: (err, req, res) => {
+        // silently handle proxy errors instead of accumulating listeners
+        if (res && res.writeHead) res.writeHead(502)
+        if (res && res.end) res.end('Bad Gateway')
+        }
+    }
     })
   }
   return agentProxies[sandboxId]
